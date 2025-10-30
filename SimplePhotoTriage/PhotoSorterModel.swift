@@ -30,6 +30,8 @@ final class PhotoSorterModel: ObservableObject {
     // MARK: - Albums
     var favoriteAlbum: PHAssetCollection?
     var deleteLaterAlbum: PHAssetCollection?
+    var keepAlbum: PHAssetCollection?
+
 
     // MARK: - Undo Stack
     /// Stores (asset, album) pairs for undo.
@@ -41,7 +43,7 @@ final class PhotoSorterModel: ObservableObject {
     private let thumbnailSize = CGSize(width: 60, height: 60)
 
     // MARK: - Enums
-    enum AlbumType { case favorite, deleteLater }
+    enum AlbumType { case favorite, deleteLater, keep }
 
     // MARK: - Setup
     func requestAuthorizationIfNeeded() {
@@ -53,7 +55,7 @@ final class PhotoSorterModel: ObservableObject {
     }
 
     func createStandardAlbumsIfNeeded() {
-        let albumNames = ["Favorite", "Delete Later"]
+        let albumNames = ["Favorite", "Delete Later", "Keep"]
         let group = DispatchGroup()
 
         for name in albumNames {
@@ -62,6 +64,7 @@ final class PhotoSorterModel: ObservableObject {
                 switch name {
                 case "Favorite": self.favoriteAlbum = album
                 case "Delete Later": self.deleteLaterAlbum = album
+                case "Keep": self.keepAlbum = album
                 default: break
                 }
                 group.leave()
@@ -166,6 +169,14 @@ final class PhotoSorterModel: ObservableObject {
         let indicesToPrefetch = [
             currentIndex + 1,
             currentIndex + 2,
+            currentIndex + 3,
+            currentIndex + 4,
+            currentIndex + 5,
+            currentIndex + 6,
+            currentIndex + 7,
+            currentIndex + 8,
+            currentIndex + 9,
+            currentIndex + 10,
             currentIndex - 1,
             currentIndex - 2
         ].filter { assets.indices.contains($0) }
@@ -190,6 +201,7 @@ final class PhotoSorterModel: ObservableObject {
         switch albumType {
         case .favorite: album = favoriteAlbum
         case .deleteLater: album = deleteLaterAlbum
+        case .keep: album = keepAlbum
         }
 
         guard let album = album else { return }

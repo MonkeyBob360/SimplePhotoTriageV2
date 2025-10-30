@@ -18,6 +18,7 @@ struct GridPreviewView: View {
                 ) {
                     ForEach(assets, id: \.localIdentifier) { asset in
                         ThumbnailView(asset: asset, size: thumbSize, isSelected: asset == selectedAsset)
+                            .allowsHitTesting(false) // disables taps/interactions
                             .id(asset.localIdentifier) // 🔹 Important for scroll target
                             .onTapGesture { onSelect(asset) }
                     }
@@ -48,7 +49,7 @@ private struct ThumbnailView: View {
     private let imageManager = PHCachingImageManager()
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             if let image = image {
                 Image(nsImage: image)
                     .resizable()
@@ -56,6 +57,12 @@ private struct ThumbnailView: View {
                     .frame(width: size.width, height: size.height)
                     .clipped()
                     .cornerRadius(6)
+                    // Overlay highlight on top of the image
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(albumHighlightColor().opacity(0.5))
+                    )
+                    // Selection border
                     .overlay(
                         RoundedRectangle(cornerRadius: 6)
                             .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 3)
@@ -68,15 +75,37 @@ private struct ThumbnailView: View {
                     .overlay(ProgressView().scaleEffect(0.5))
             }
 
-            // Status indicator
+            // Album type label
             if let type = model.albumType(for: asset) {
-                Circle()
-                    .fill(color(for: type))
-                    .frame(width: 20, height: 20)
-                    .padding(4)
+                Text(label(for: type))
+                    .font(.caption)
+                    .fontWeight(.bold)
+                    .foregroundColor(.white)
+                    .padding(6)
+                    .background(Color.black.opacity(0.6))
+                    .cornerRadius(4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
         }
         .onAppear(perform: loadThumbnail)
+        .allowsHitTesting(false)
+    }
+
+    private func albumHighlightColor() -> Color {
+        guard let type = model.albumType(for: asset) else { return .clear }
+        switch type {
+        case .favorite: return .green
+        case .deleteLater: return .red
+        case .keep: return .white
+        }
+    }
+
+    private func label(for type: PhotoSorterModel.AlbumType) -> String {
+        switch type {
+        case .favorite: return "Favorite"
+        case .deleteLater: return "Delete"
+        case .keep: return "Keep"
+        }
     }
 
     private func loadThumbnail() {
@@ -90,20 +119,17 @@ private struct ThumbnailView: View {
             DispatchQueue.main.async { self.image = img }
         }
     }
-
-    private func color(for type: PhotoSorterModel.AlbumType) -> Color {
-        switch type {
-        case .favorite: return .green
-        case .deleteLater: return .red
-        }
-    }
 }
+
+
+
 
 // MARK: - Helper extension to determine album type
 extension PhotoSorterModel {
     func albumType(for asset: PHAsset) -> AlbumType? {
         if undoStack.contains(where: { $0.0 == asset && $0.1 == favoriteAlbum }) { return .favorite }
         if undoStack.contains(where: { $0.0 == asset && $0.1 == deleteLaterAlbum }) { return .deleteLater }
+        if undoStack.contains(where: { $0.0 == asset && $0.1 == keepAlbum }) { return .keep }
         return nil
     }
 }

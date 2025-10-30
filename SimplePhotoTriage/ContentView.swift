@@ -202,25 +202,48 @@ struct ContentView: View {
             selectedMonth = first.month
             model.mode = .month(year: selectedYear, month: selectedMonth)
 
-            model.onMonthFinished = {
-                // 🔹 Find and mark this MonthYear as done
-                if let idx = available.firstIndex(where: {
-                    $0.year == selectedYear && $0.month == selectedMonth
-                }) {
-                    available[idx].done = true
-                }
+            model.onMonthFinished = { [weak model] in
+                guard let model = model else { return }
 
-                // 🔹 Optionally auto-advance to the next month if any remain
-                if let nextIndex = available.firstIndex(where: { !$0.done }) {
-                    let next = available[nextIndex]
-                    selectedYear = next.year
-                    selectedMonth = next.month
-                    model.mode = .month(year: selectedYear, month: selectedMonth)
-                    Task { await model.loadAssetsForCurrentMode() }
-                } else {
-                    print("✅ All months reviewed!")
+                // Mark current month as done
+                if let idx = available.firstIndex(where: { $0.year == selectedYear && $0.month == selectedMonth }) {
+                    available[idx].done = true
+                    // 🔹 Clear undo stack for this month
+                    model.undoStack.removeAll()
+                }
+                
+
+                // Find next calendar month that exists in available
+                var nextYear = selectedYear
+                var nextMonth = selectedMonth + 1
+
+                while true {
+                    if nextMonth > 12 {
+                        nextMonth = 1
+                        nextYear += 1
+                    }
+
+                    if let next = available.first(where: { $0.year == nextYear && $0.month == nextMonth }) {
+                        // Found a valid next month
+                        selectedYear = next.year
+                        selectedMonth = next.month
+                        model.mode = .month(year: selectedYear, month: selectedMonth)
+                        Task { await model.loadAssetsForCurrentMode() }
+                        break
+                    }
+
+                    // If we looped past the last available month, stop
+                    if nextYear > (available.map { $0.year }.max() ?? nextYear) {
+                        print("✅ No more months to review!")
+                        break
+                    }
+
+                    // Otherwise, move to the next calendar month
+                    nextMonth += 1
                 }
             }
+
+
 
             await model.loadAssetsForCurrentMode()
            
@@ -251,9 +274,10 @@ struct ContentView: View {
         case 125: // ↓
             model.addCurrentAsset(toAlbum: .deleteLater)
         case 124: // →
-            model.next()
+            model.addCurrentAsset(toAlbum: .keep)
         case 123: // ←
             model.previous()
+            model.undoLastAdd()
         case 6: // ⌘ + Z
             if event.modifierFlags.contains(.command) {
                 model.undoLastAdd()
